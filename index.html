@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0B0B0C">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>xMaSrY Notes</title>
+<style>
+:root{--bg:#0B0B0C;--card:#17171A;--line:#2A2A2E;--red:#B5121B;--txt:#EDEAE4;--dim:#8A8A90}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,sans-serif;display:flex;overflow:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input,textarea{font:inherit;color:inherit}
+button{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 13px;cursor:pointer}
+button:hover,button:focus-visible{border-color:var(--red);outline:none}
+button.red{background:var(--red);border-color:var(--red)}
+#side{width:340px;max-width:100%;border-inline-end:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#top{padding:14px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+h1 b{color:var(--red)}
+#q{width:100%;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:11px 12px;outline:none}
+#q:focus{border-color:var(--red)}
+#cnt{font-size:12px;color:var(--dim);margin-top:8px}
+#list{flex:1;overflow-y:auto}
+.n{padding:12px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+.n.on{background:var(--card);border-inline-start:3px solid var(--red)}
+.n .t{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.n .s{font-size:12px;color:var(--dim);margin-top:4px;line-height:1.5;max-height:3em;overflow:hidden;word-break:break-word}
+.n .d{font-size:11px;color:var(--dim);margin-top:4px}
+mark{background:none;color:var(--red);font-weight:700}
+.empty{padding:30px 14px;color:var(--dim);text-align:center}
+#foot{display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}
+#foot button{flex:1;font-size:13px}
+#ed{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+#bar{display:flex;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);align-items:center}
+#bar .sp{flex:1;font-size:12px;color:var(--dim)}
+#back{display:none}
+#t{background:none;border:none;border-bottom:1px solid var(--line);padding:16px 18px;font-size:20px;font-weight:700;outline:none;width:100%}
+#b{flex:1;background:none;border:none;resize:none;padding:16px 18px;line-height:1.8;font-size:16px;outline:none;width:100%}
+#none{flex:1;display:flex;align-items:center;justify-content:center;color:var(--dim)}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--red);padding:10px 16px;border-radius:8px;font-size:14px;display:none;z-index:9}
+#fab{display:none;position:fixed;bottom:calc(70px + env(safe-area-inset-bottom));inset-inline-start:18px;width:54px;height:54px;border-radius:50%;font-size:28px;padding:0;line-height:1}
+@media(max-width:700px){
+#side{width:100%;border:none}#ed{display:none}
+body.edit #side{display:none}body.edit #ed{display:flex}
+#back{display:block}#fab{display:block}body.edit #fab{display:none}
+}
+</style>
+</head>
+<body>
+<div id="side">
+ <div id="top">
+  <h1><span>xMaSrY <b>Notes</b></span><button id="new" class="red">+ New</button></h1>
+  <input id="q" type="search" dir="auto" placeholder="Search all notes" autocomplete="off">
+  <div id="cnt"></div>
+ </div>
+ <div id="list"></div>
+ <div id="foot"><button id="exp">Export backup</button><button id="imp">Import</button><input id="file" type="file" accept="application/json" hidden></div>
+</div>
+<div id="ed">
+ <div id="none">Select a note or create a new one</div>
+ <div id="pane" style="display:none;flex-direction:column;flex:1;min-height:0">
+  <div id="bar"><button id="back">Back</button><span class="sp" id="meta"></span><button id="pin">Pin</button><button id="del">Delete</button></div>
+  <input id="t" dir="auto" placeholder="Title" autocomplete="off">
+  <textarea id="b" dir="auto" placeholder="Write here..."></textarea>
+ </div>
+</div>
+<button id="fab" class="red" aria-label="New note">+</button>
+<div id="toast"></div>
+<script>
+const K='xnotes.v1',$=i=>document.getElementById(i);
+let notes=[],cur=null,terms=[],tm;
+function load(){
+ const raw=localStorage.getItem(K);
+ try{notes=raw?JSON.parse(raw):[];if(!Array.isArray(notes))throw 0}
+ catch(e){try{localStorage.setItem(K+'.bad',raw)}catch(_){}notes=[];toast('Stored data was corrupted; a copy was kept')}
+}
+function save(){try{localStorage.setItem(K,JSON.stringify(notes))}catch(e){toast('Storage is full, export a backup first')}}
+function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)}
+const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+function hl(el,text){
+ if(!terms.length){el.textContent=text;return}
+ const re=new RegExp('('+terms.map(esc).join('|')+')','gi');
+ text.split(re).forEach((p,i)=>{if(i%2){const m=document.createElement('mark');m.textContent=p;el.append(m)}else el.append(p)});
+}
+function snip(n){
+ const b=n.b.replace(/\s+/g,' ').trim();
+ if(!terms.length)return b.slice(0,140);
+ const l=b.toLowerCase();let i=-1;
+ for(const t of terms){i=l.indexOf(t);if(i>-1)break}
+ if(i<0)return b.slice(0,140);
+ const s=Math.max(0,i-30);return(s?'…':'')+b.slice(s,s+140);
+}
+function fmt(ts){const d=new Date(ts),n=new Date();
+ return d.toDateString()==n.toDateString()?d.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString('en-US',{day:'numeric',month:'short',year:d.getFullYear()==n.getFullYear()?undefined:'numeric'})}
+function render(){
+ const L=$('list');L.textContent='';
+ const r=notes.filter(n=>!terms.length||terms.every(t=>(n.t+' '+n.b).toLowerCase().includes(t)))
+  .sort((a,b)=>(b.p-a.p)||(b.u-a.u));
+ $('cnt').textContent=terms.length?r.length+' of '+notes.length+' matches':notes.length+(notes.length==1?' note':' notes');
+ if(!r.length){const e=document.createElement('div');e.className='empty';e.textContent=notes.length?'No results':'No notes yet';L.append(e);return}
+ for(const n of r){
+  const d=document.createElement('div');d.className='n'+(cur&&cur.id==n.id?' on':'');
+  const t=document.createElement('div');t.className='t';hl(t,(n.p?'▪ ':'')+(n.t||n.b.split('\n')[0]||'Untitled').slice(0,80));
+  const s=document.createElement('div');s.className='s';hl(s,snip(n));
+  const m=document.createElement('div');m.className='d';m.textContent=fmt(n.u);
+  d.append(t,s,m);d.onclick=()=>open(n.id);L.append(d);
+ }
+}
+function show(){
+ const on=!!cur;$('pane').style.display=on?'flex':'none';$('none').style.display=on?'none':'flex';
+ document.body.classList.toggle('edit',on);
+ if(on){$('t').value=cur.t;$('b').value=cur.b;$('pin').textContent=cur.p?'Unpin':'Pin';meta()}
+}
+function meta(){$('meta').textContent='Edited '+fmt(cur.u)}
+function open(id,noHash){
+ prune();cur=notes.find(n=>n.id==id)||null;show();render();
+ if(cur&&!noHash&&location.hash!='#'+id)history.pushState(null,'','#'+id);
+}
+function prune(){if(cur&&!cur.t&&!cur.b){notes=notes.filter(n=>n!==cur);save()}}
+function close(){prune();cur=null;show();render()}
+function add(){
+ let n=notes.find(n=>!n.t&&!n.b);
+ if(!n){n={id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),t:'',b:'',p:0,u:Date.now()};notes.push(n)}
+ $('q').value='';terms=[];open(n.id);$('t').focus();
+}
+function edit(){
+ if(!cur)return;cur.t=$('t').value;cur.b=$('b').value;cur.u=Date.now();meta();
+ clearTimeout(tm);tm=setTimeout(()=>{save();render()},250);
+}
+$('t').oninput=edit;$('b').oninput=edit;
+$('q').oninput=e=>{terms=e.target.value.toLowerCase().split(/\s+/).filter(Boolean);render()};
+$('new').onclick=add;$('fab').onclick=add;
+$('back').onclick=()=>history.back();
+$('pin').onclick=()=>{cur.p=cur.p?0:1;$('pin').textContent=cur.p?'Unpin':'Pin';save();render()};
+$('del').onclick=()=>{if(!confirm('Delete this note?'))return;notes=notes.filter(n=>n!==cur);cur=null;save();show();render();if(location.hash)history.back()};
+$('exp').onclick=()=>{
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(notes,null,1)],{type:'application/json'}));
+ a.download='notes-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();
+ toast('Exported '+notes.length+' notes');
+};
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{
+  const a=JSON.parse(await f.text());if(!Array.isArray(a))throw 0;
+  let c=0;
+  for(const x of a){
+   if(!x||typeof x.id!='string')continue;
+   const o=notes.find(n=>n.id==x.id);
+   const y={id:x.id,t:String(x.t||''),b:String(x.b||''),p:x.p?1:0,u:+x.u||Date.now()};
+   if(!o){notes.push(y);c++}else if(y.u>o.u){Object.assign(o,y);c++}
+  }
+  save();render();toast('Added/updated '+c+' notes');
+ }catch(_){toast('Invalid file')}
+};
+addEventListener('hashchange',()=>{const id=location.hash.slice(1);id?open(id,1):close()});
+addEventListener('keydown',e=>{
+ if(e.key=='/'&&document.activeElement.tagName!='INPUT'&&document.activeElement.tagName!='TEXTAREA'){e.preventDefault();$('q').focus()}
+ if(e.key=='Escape'&&document.activeElement==$('q')){$('q').value='';terms=[];render()}
+});
+addEventListener('pagehide',()=>{if(cur){save()}});
+load();render();
+if(location.hash)open(location.hash.slice(1),1);
+if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+</script>
+</body>
+</html>
